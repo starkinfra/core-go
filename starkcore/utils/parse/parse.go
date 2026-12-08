@@ -28,13 +28,12 @@ func ParseAndVerify(content string, signature string, sdkVersion string, apiVers
 }
 
 func Verify(content string, signature string, sdkVersion string, apiVersion string, language string, timeout int, host string, user user.User) (interface{}, Error.StarkErrors) {
-	var public publickey.PublicKey
 	signatureFromBase64 := Signature.FromBase64(signature)
 	if signatureFromBase64.ToBase64() == "" {
 		return nil, error.InvalidSignatureError("The provided signature is not valid")
 	}
 
-	publicKey, err := getPublicKey(
+	publicKeys, err := getPublicKeys(
 		sdkVersion,
 		host,
 		apiVersion,
@@ -46,13 +45,12 @@ func Verify(content string, signature string, sdkVersion string, apiVersion stri
 	if err.Errors != nil {
 		return nil, err
 	}
-	public = publicKey.(publickey.PublicKey)
 
-	if isSignatureValid(content, signatureFromBase64, public) {
+	if isAnySignatureValid(content, signatureFromBase64, publicKeys) {
 		return content, Error.StarkErrors{}
 	}
 
-	publicKey, err = getPublicKey(
+	publicKeys, err = getPublicKeys(
 		sdkVersion,
 		host,
 		apiVersion,
@@ -61,13 +59,24 @@ func Verify(content string, signature string, sdkVersion string, apiVersion stri
 		user,
 		true,
 	)
-	public = publicKey.(publickey.PublicKey)
+	if err.Errors != nil {
+		return nil, err
+	}
 
-	if isSignatureValid(content, signatureFromBase64, public) {
+	if isAnySignatureValid(content, signatureFromBase64, publicKeys) {
 		return content, Error.StarkErrors{}
 	}
 
 	return nil, error.InvalidSignatureError("The provided signature and content do not match the public key")
+}
+
+func isAnySignatureValid(content string, signature Signature.Signature, publicKeys []publickey.PublicKey) bool {
+	for _, publicKey := range publicKeys {
+		if isSignatureValid(content, signature, publicKey) {
+			return true
+		}
+	}
+	return false
 }
 
 func isSignatureValid(content string, signature Signature.Signature, publicKey publickey.PublicKey) bool {
@@ -77,13 +86,13 @@ func isSignatureValid(content string, signature Signature.Signature, publicKey p
 	return false
 }
 
-func getPublicKey(sdkVersion, host, apiVersion string, language string, timeout int, user user.User, refresh bool) (interface{}, Error.StarkErrors) {
+func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout int, user user.User, refresh bool) ([]publickey.PublicKey, Error.StarkErrors) {
 	mapPem := make(map[string]interface{})
 	data := map[string]interface{}{}
 
-	publicKey := cache.Cache["stark-public-key"]
-	if publicKey != nil && refresh == false {
-		return publicKey, Error.StarkErrors{}
+	publicKeys, cached := cache.Cache["stark-public-keys"].([]publickey.PublicKey)
+	if cached && refresh == false {
+		return publicKeys, Error.StarkErrors{}
 	}
 
 	pem, err := rest.GetRaw(
@@ -94,7 +103,7 @@ func getPublicKey(sdkVersion, host, apiVersion string, language string, timeout 
 		timeout,
 		"/public-key",
 		user,
-		nil,
+		map[string]interface{}{"limit": 10},
 		"",
 		true,
 	)
@@ -108,8 +117,12 @@ func getPublicKey(sdkVersion, host, apiVersion string, language string, timeout 
 	}
 
 	json.Unmarshal([]byte(fmt.Sprintf("%v", data["cursor"])), &mapPem)
-	content := fmt.Sprintf("%v", data["publicKeys"].([]interface{})[0].(map[string]interface{})["content"])
-	publicKey = publickey.FromPem(content)
-	cache.Cache["stark-public-key"] = publicKey
-	return publicKey, Error.StarkErrors{}
+	publicKeys = []publickey.PublicKey{}
+	items, _ := data["publicKeys"].([]interface{})
+	for _, item := range items {
+		content := fmt.Sprintf("%v", item.(map[string]interface{})["content"])
+		publicKeys = append(publicKeys, publickey.FromPem(content))
+	}
+	cache.Cache["stark-public-keys"] = publicKeys
+	return publicKeys, Error.StarkErrors{}
 }
