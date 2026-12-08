@@ -86,6 +86,14 @@ func isSignatureValid(content string, signature Signature.Signature, publicKey p
 	return false
 }
 
+func getPublicKey(sdkVersion, host, apiVersion string, language string, timeout int, user user.User, refresh bool) (interface{}, Error.StarkErrors) {
+	publicKeys, err := getPublicKeys(sdkVersion, host, apiVersion, language, timeout, user, refresh)
+	if err.Errors != nil || len(publicKeys) == 0 {
+		return nil, err
+	}
+	return publicKeys[0], Error.StarkErrors{}
+}
+
 func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout int, user user.User, refresh bool) ([]publickey.PublicKey, Error.StarkErrors) {
 	mapPem := make(map[string]interface{})
 	data := map[string]interface{}{}
@@ -93,6 +101,10 @@ func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout
 	publicKeys, cached := cache.Cache["stark-public-keys"].([]publickey.PublicKey)
 	if cached && refresh == false {
 		return publicKeys, Error.StarkErrors{}
+	}
+	// A key set in cache.Cache["stark-public-key"] by a caller (pre-warmed or pinned) is still honored.
+	if publicKey, cached := cache.Cache["stark-public-key"].(publickey.PublicKey); cached && refresh == false {
+		return []publickey.PublicKey{publicKey}, Error.StarkErrors{}
 	}
 
 	pem, err := rest.GetRaw(
@@ -124,5 +136,9 @@ func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout
 		publicKeys = append(publicKeys, publickey.FromPem(content))
 	}
 	cache.Cache["stark-public-keys"] = publicKeys
+	delete(cache.Cache, "stark-public-key")
+	if len(publicKeys) > 0 {
+		cache.Cache["stark-public-key"] = publicKeys[0]
+	}
 	return publicKeys, Error.StarkErrors{}
 }

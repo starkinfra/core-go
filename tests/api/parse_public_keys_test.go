@@ -51,9 +51,11 @@ func stubPublicKeys(t *testing.T, privateKeys ...privatekey.PrivateKey) *stubTra
 	original := http.DefaultTransport
 	http.DefaultTransport = stub
 	delete(cache.Cache, "stark-public-keys")
+	delete(cache.Cache, "stark-public-key")
 	t.Cleanup(func() {
 		http.DefaultTransport = original
 		delete(cache.Cache, "stark-public-keys")
+		delete(cache.Cache, "stark-public-key")
 	})
 	return stub
 }
@@ -135,5 +137,32 @@ func TestEmptyPublicKeysIsInvalidSignature(t *testing.T) {
 	}
 	if len(stub.queries) != 2 {
 		t.Errorf("expected 2 requests, got %d", len(stub.queries))
+	}
+}
+
+func TestFetchAlsoFillsTheSingleKeyCache(t *testing.T) {
+	first := newKey()
+	stubPublicKeys(t, first, newKey())
+
+	verifyWith(newKey())
+
+	cached, ok := cache.Cache["stark-public-key"].(publickey.PublicKey)
+	if !ok || cached.ToPem() != first.PublicKey().ToPem() {
+		t.Errorf("the single key cache should hold the newest key")
+	}
+}
+
+func TestKeySetInTheSingleKeyCacheIsUsed(t *testing.T) {
+	signer := newKey()
+	stub := stubPublicKeys(t, newKey())
+	cache.Cache["stark-public-key"] = signer.PublicKey()
+
+	errors := verifyWith(signer)
+
+	if errors != nil {
+		t.Errorf("signature from the pinned key rejected: %v", errors)
+	}
+	if len(stub.queries) != 0 {
+		t.Errorf("expected no request, got %d", len(stub.queries))
 	}
 }
