@@ -50,12 +50,10 @@ func stubPublicKeys(t *testing.T, privateKeys ...privatekey.PrivateKey) *stubTra
 	stub := &stubTransport{body: body}
 	original := http.DefaultTransport
 	http.DefaultTransport = stub
-	delete(cache.Cache, "stark-public-keys")
 	delete(cache.Cache, "stark-public-key")
 	t.Cleanup(func() {
 		http.DefaultTransport = original
-		delete(cache.Cache, "stark-public-keys")
-		delete(cache.Cache, "stark-public-key")
+			delete(cache.Cache, "stark-public-key")
 	})
 	return stub
 }
@@ -78,16 +76,13 @@ func TestSignatureFromSecondKeyIsAccepted(t *testing.T) {
 	if len(stub.queries) != 1 {
 		t.Errorf("expected 1 request, got %d", len(stub.queries))
 	}
-	if len(cache.Cache["stark-public-keys"].([]publickey.PublicKey)) != 2 {
-		t.Errorf("cache should hold both keys")
-	}
 }
 
 func TestStaleCacheIsRefetchedAndReplaced(t *testing.T) {
+	newest := newKey()
 	signer := newKey()
-	stub := stubPublicKeys(t, newKey(), signer)
-	stale := newKey().PublicKey()
-	cache.Cache["stark-public-keys"] = []publickey.PublicKey{stale}
+	stub := stubPublicKeys(t, newest, signer)
+	cache.Cache["stark-public-key"] = newKey().PublicKey()
 
 	errors := verifyWith(signer)
 
@@ -97,15 +92,81 @@ func TestStaleCacheIsRefetchedAndReplaced(t *testing.T) {
 	if len(stub.queries) != 1 {
 		t.Errorf("expected 1 request, got %d", len(stub.queries))
 	}
-	cached := cache.Cache["stark-public-keys"].([]publickey.PublicKey)
-	if len(cached) != 2 || cached[1].ToPem() != signer.PublicKey().ToPem() {
-		t.Errorf("cache should hold the new list")
+	if cache.Cache["stark-public-key"].(publickey.PublicKey).ToPem() != newest.PublicKey().ToPem() {
+		t.Errorf("cache should hold the newest key")
+	}
+}
+
+func TestOlderKeyRemovedFromTheApiIsRejected(t *testing.T) {
+	newest := newKey()
+	older := newKey()
+	stub := stubPublicKeys(t, newest, older)
+	verifyWith(older)
+	stub.body, _ = json.Marshal(map[string]interface{}{"publicKeys": []map[string]string{{"content": newest.PublicKey().ToPem()}}})
+
+	errors := verifyWith(older)
+
+	if len(errors) != 1 || errors[0].Code != "invalidSignatureError" {
+		t.Errorf("a key the API no longer lists should be rejected, got %v", errors)
+	}
+}
+
+func TestOlderKeyIsCheckedAgainstAFreshList(t *testing.T) {
+	older := newKey()
+	stub := stubPublicKeys(t, newKey(), older)
+
+	verifyWith(older)
+	verifyWith(older)
+
+	if len(stub.queries) != 2 {
+		t.Errorf("expected 2 requests, got %d", len(stub.queries))
+	}
+}
+
+func TestEmptyResponseKeepsTheCachedKey(t *testing.T) {
+	stubPublicKeys(t)
+	cached := newKey().PublicKey()
+	cache.Cache["stark-public-key"] = cached
+
+	verifyWith(newKey())
+
+	if cache.Cache["stark-public-key"].(publickey.PublicKey).ToPem() != cached.ToPem() {
+		t.Errorf("an empty response should keep the cached key")
+	}
+}
+
+func TestKeyPinnedAfterAFetchIsUsed(t *testing.T) {
+	newest := newKey()
+	pinned := newKey()
+	stub := stubPublicKeys(t, newest)
+	verifyWith(newest)
+	cache.Cache["stark-public-key"] = pinned.PublicKey()
+
+	errors := verifyWith(pinned)
+
+	if errors != nil {
+		t.Errorf("signature from the pinned key rejected: %v", errors)
+	}
+	if len(stub.queries) != 1 {
+		t.Errorf("expected 1 request, got %d", len(stub.queries))
+	}
+}
+
+func TestNonObjectEntryIsSkipped(t *testing.T) {
+	signer := newKey()
+	stub := stubPublicKeys(t)
+	stub.body, _ = json.Marshal(map[string]interface{}{"publicKeys": []interface{}{nil, map[string]string{"content": signer.PublicKey().ToPem()}}})
+
+	errors := verifyWith(signer)
+
+	if errors != nil {
+		t.Errorf("a valid key after a malformed entry should verify, got %v", errors)
 	}
 }
 
 func TestNoMatchRefetchesExactlyOnceAndFails(t *testing.T) {
 	stub := stubPublicKeys(t, newKey(), newKey())
-	cache.Cache["stark-public-keys"] = []publickey.PublicKey{newKey().PublicKey()}
+	cache.Cache["stark-public-key"] = newKey().PublicKey()
 
 	errors := verifyWith(newKey())
 

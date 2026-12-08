@@ -88,8 +88,11 @@ func isSignatureValid(content string, signature Signature.Signature, publicKey p
 
 func getPublicKey(sdkVersion, host, apiVersion string, language string, timeout int, user user.User, refresh bool) (interface{}, Error.StarkErrors) {
 	publicKeys, err := getPublicKeys(sdkVersion, host, apiVersion, language, timeout, user, refresh)
-	if err.Errors != nil || len(publicKeys) == 0 {
+	if err.Errors != nil {
 		return nil, err
+	}
+	if len(publicKeys) == 0 {
+		return nil, error.InvalidSignatureError("No Stark public key was returned")
 	}
 	return publicKeys[0], Error.StarkErrors{}
 }
@@ -98,11 +101,7 @@ func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout
 	mapPem := make(map[string]interface{})
 	data := map[string]interface{}{}
 
-	publicKeys, cached := cache.Cache["stark-public-keys"].([]publickey.PublicKey)
-	if cached && refresh == false {
-		return publicKeys, Error.StarkErrors{}
-	}
-	// A key set in cache.Cache["stark-public-key"] by a caller (pre-warmed or pinned) is still honored.
+	// Only the newest key is cached: an older key is trusted only while a fresh /public-key still lists it.
 	if publicKey, cached := cache.Cache["stark-public-key"].(publickey.PublicKey); cached && refresh == false {
 		return []publickey.PublicKey{publicKey}, Error.StarkErrors{}
 	}
@@ -129,14 +128,15 @@ func getPublicKeys(sdkVersion, host, apiVersion string, language string, timeout
 	}
 
 	json.Unmarshal([]byte(fmt.Sprintf("%v", data["cursor"])), &mapPem)
-	publicKeys = []publickey.PublicKey{}
+	publicKeys := []publickey.PublicKey{}
 	items, _ := data["publicKeys"].([]interface{})
 	for _, item := range items {
-		content := fmt.Sprintf("%v", item.(map[string]interface{})["content"])
-		publicKeys = append(publicKeys, publickey.FromPem(content))
+		entry, isObject := item.(map[string]interface{})
+		if !isObject {
+			continue
+		}
+		publicKeys = append(publicKeys, publickey.FromPem(fmt.Sprintf("%v", entry["content"])))
 	}
-	cache.Cache["stark-public-keys"] = publicKeys
-	delete(cache.Cache, "stark-public-key")
 	if len(publicKeys) > 0 {
 		cache.Cache["stark-public-key"] = publicKeys[0]
 	}
