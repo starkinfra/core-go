@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-11
 ### Changed
 - signature verification tries the cached public key first, then fetches up to 10 keys (limit=10) once per verification and tries each of them. Only the first usable key is cached, so a key the API no longer lists is rejected unless it is the cached one. The cache is discarded when the API lists no key or no usable key
 ### Fixed
