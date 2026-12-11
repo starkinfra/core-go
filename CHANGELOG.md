@@ -14,7 +14,13 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 ## [Unreleased]
 ### Changed
-- signature verification tries the cached newest Stark public key, then fetches up to 10 keys once and tries each of them. Only the newest key is cached, so a key the API no longer lists is rejected
+- signature verification tries the cached public key first, then fetches up to 10 keys (limit=10) once per verification and tries each of them. Only the first usable key is cached, so a key the API no longer lists is rejected unless it is the cached one. The cache is discarded when the API lists no key or no usable key
+### Fixed
+- panic when the signature is empty or malformed: it is now an invalid signature error, without any request
+- a signature with bytes after the DER sequence, an extra element in it or non-canonical DER (a needless leading zero in an integer, a sequence length in long form) is an invalid signature error before any request, instead of being accepted or costing a request. Base64 with invalid characters or with garbage after the complete data (line breaks, which the decoder ignores, are the exception) is also an invalid signature error, without any request
+- "concurrent map" crash when signatures are verified in parallel: the public key cache is now guarded by a lock
+- public keys that cannot be read or that use another curve are skipped instead of failing the verification
+- public key HTTP errors, responses without a key list and an empty key list no longer panic: they are returned as errors
 
 ## [1.3.0] - 2026-11-24
 ### Added
