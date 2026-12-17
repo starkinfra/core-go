@@ -2,7 +2,7 @@ package organization
 
 import (
 	"fmt"
-	"github.com/starkbank/ecdsa-go/v2/ellipticcurve/privatekey"
+	"github.com/starkbank/ecdsa-go/v3/ellipticcurve/privatekey"
 )
 
 type Organization struct {
