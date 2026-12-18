@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+
+## [1.5.0] - 2026-12-18
 ### Changed
 - starkbank-ecdsa to v3.0.0
 - GetPrivateKey in user.User (Project, Organization and PublicUser) now returns *privatekey.PrivateKey from github.com/starkbank/ecdsa-go/v3; code that handles it with ecdsa-go/v2 types must import /v3
