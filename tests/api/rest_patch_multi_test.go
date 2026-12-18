@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/starkbank/ecdsa-go/v2/ellipticcurve/curve"
-	"github.com/starkbank/ecdsa-go/v2/ellipticcurve/privatekey"
+	"github.com/starkbank/ecdsa-go/v3/ellipticcurve/curve"
+	"github.com/starkbank/ecdsa-go/v3/ellipticcurve/privatekey"
 	"github.com/starkinfra/core-go/starkcore/user/project"
 	"github.com/starkinfra/core-go/starkcore/utils/hosts"
 	"github.com/starkinfra/core-go/starkcore/utils/rest"

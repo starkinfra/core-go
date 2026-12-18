@@ -1,6 +1,6 @@
 package user
 
-import "github.com/starkbank/ecdsa-go/v2/ellipticcurve/privatekey"
+import "github.com/starkbank/ecdsa-go/v3/ellipticcurve/privatekey"
 
 type User interface {
 	GetAcessId() string

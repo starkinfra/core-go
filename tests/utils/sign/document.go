@@ -2,7 +2,7 @@ package sign
 
 import (
 	"encoding/json"
-	"github.com/starkbank/ecdsa-go/v2/ellipticcurve/signature"
+	"github.com/starkbank/ecdsa-go/v3/ellipticcurve/signature"
 	Error "github.com/starkinfra/core-go/starkcore/error"
 	"github.com/starkinfra/core-go/starkcore/user/publicuser"
 	"github.com/starkinfra/core-go/starkcore/utils/hosts"
